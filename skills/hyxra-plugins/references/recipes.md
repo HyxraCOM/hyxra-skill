@@ -240,13 +240,14 @@ export default function ToolsSettings() {
 
 ## List that is saved
 
-To-do lists, collections, trackers. Saved on every change, a right-click menu on each entry, deleting with Undo, two windows stay in step. The store is outside of React, so background work and other windows use the same one.
+To-do lists, collections, trackers. Saved on every change, a right-click menu on each entry, deleting with Undo, two windows stay in step, and Home offers to continue with it. The store is outside of React, so background work and other windows use the same one.
 
 **`src/habits.ts`**
 
 ```ts
 import { useSyncExternalStore } from "react";
-import { safeStorage } from "@hyxra/host";
+import { resume, safeStorage } from "@hyxra/host";
+import { t } from "./i18n";
 
 export interface Habit {
   id: string;
@@ -286,6 +287,8 @@ export function changeHabits(change: (list: Habit[]) => Habit[]): void {
   habits = change(habits);
   safeStorage.setItem(KEY, JSON.stringify(habits));
   publish();
+  if (habits.length === 0) return resume.forget(KEY);
+  resume.keep({ id: KEY, title: t("Habits"), preview: () => ({ kind: "list", items: habits.map(({ name, days }) => ({ text: name, done: days.includes(dayKey()) })) }) });
 }
 
 export function useHabits(): Habit[] {
@@ -314,7 +317,7 @@ export function streak(habit: Habit): number {
 ```tsx
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { AnchoredMenu, ClockIcon, CopyIcon, EmptyState, MenuLine, MenuRow, PageHeader, PlusIcon, SPRING, TrashIcon, formatDate, haptic, reducedMotion, tossOut, ui } from "@hyxra/host";
+import { AnchoredMenu, ClockIcon, CopyIcon, EmptyState, MenuLine, MenuRow, PageHeader, PlusIcon, SPRING, TrashIcon, formatDate, haptic, reducedMotion, resume, tossOut, ui } from "@hyxra/host";
 import { useContextMenu } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
 import { changeHabits, dayKey, streak, useHabits, type Habit } from "./habits";
@@ -328,6 +331,8 @@ export default function HabitsView() {
   const [chosen, setChosen] = useState<Habit | null>(null);
   const spot = useContextMenu();
   const list = useRef<HTMLUListElement>(null);
+
+  resume.useOpen("", () => {});
 
   const add = (event: FormEvent) => {
     event.preventDefault();
@@ -744,7 +749,7 @@ export default function ShrinkView({ active = true }: { active?: boolean }) {
 }
 ```
 
-An editor for files also exports `isBusy` from `register.ts` and returns `true` while something is not saved.
+An editor for files also exports `isBusy` from `register.ts` and returns `true` while something is not saved, and tells Home which file is open (`resume`, see "Continue where you left off" in host-api.md).
 
 ## Canvas and games
 

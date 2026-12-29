@@ -48,12 +48,13 @@ export function preload() {
 | `manifest`, `View` | Required. `View` is a React component and gets `{ active?: boolean }` |
 | `SettingsSection` | A page in Hyxra's Settings, only for choices that last |
 | `guide` | `() => PluginGuide`, see below |
+| `tools` | `() => ToolNavGroup[]`, the same list you give `ToolLayout`. People can then find, pin and open single tools from Home and the search |
 | `preload` | Called shortly before the plugin opens |
 | `initBackground`, `disposeBackground` | Work that goes on while the plugin is closed. Undo everything in `disposeBackground` |
 | `isBusy` | `() => boolean`. Return `true` while a reload would lose work, such as an unsaved file or a running export |
 | `windows` | `Record<string, ComponentType>`: components for extra windows |
 
-`View` stays alive while the person uses another plugin. It is only hidden, and `active` turns `false`.
+`View` stays alive while the person uses another plugin. It is only hidden, and `active` turns `false`. Inside a tool of `ToolLayout`, `useToolShown()` says whether that tool is on the screen.
 
 ## manifest.json
 
@@ -66,7 +67,7 @@ export function preload() {
   "author": "Their Name",
   "category": "productivity",
   "tags": ["timer", "focus"],
-  "minHost": "1.3.0",
+  "minHost": "1.4.0",
   "icon": { "path": "M…Z", "accent": "M…Z", "motion": "pop" },
   "slideFrom": "right",
   "permissions": []
@@ -181,13 +182,15 @@ The lit element gets `data-lit`, so a button that normally shows on hover can sh
 |---|---|
 | `bun run dev` | Build, install into the app, and again on every save |
 | `bun run check` | Audit, types, release build, package. Has to pass |
-| `bun x hyxra build` | `dist/<id>.hyxra` for testing, contains the source |
+| `bun x hyxra build` | `dist/<id>.hyxra` (a theme: `<id>.hyxtheme`) for testing, contains the source |
 | `bun x hyxra build --release` | The file for other people, without the source |
 | `bun x hyxra lang --text` | Missing translations |
 
 `dev` installs into `%APPDATA%\Hyxra\plugins` on Windows, `~/Library/Application Support/Hyxra/plugins` on a Mac and `~/.local/share/Hyxra/plugins` on Linux. `--plugins-dir <folder>` installs somewhere else.
 
 ## What check refuses
+
+Warnings do not stop it, but they are always worth a look: a `Backdrop` that nobody can see, a `minHost` older than the types.
 
 - `console.log`, `console.debug`, `console.info`, `debugger`. `console.warn` and `console.error` are fine for real problems.
 - `TODO`, `FIXME`, `HACK`, `XXX` and commented-out code.

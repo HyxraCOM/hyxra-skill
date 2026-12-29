@@ -13,6 +13,7 @@
 - [Notifications](#notifications)
 - [Media](#media)
 - [Screen](#screen)
+- [Tilting and shaking](#tilting-and-shaking)
 - [Native backend](#native-backend)
 - [What works on phones](#what-works-on-phones)
 
@@ -91,7 +92,7 @@ export async function readBytes(path: string): Promise<Uint8Array> {
 | `host_read_text_abs`, `host_write_text_abs` | `path`, `content` |
 | `host_read_bytes_abs_raw` | `path`, gives an `ArrayBuffer`: the fast way for pictures, audio, large files |
 | `host_write_bytes_abs` | `path`, `data` as `number[]` |
-| `host_list_dir_abs` | `path`, gives full paths |
+| `host_list_dir_abs` | `path`, gives the names of the files in it; with `folders: true` (1.4.1) the names of the folders |
 | `host_path_exists_abs`, `host_file_size_abs`, `host_create_dir_abs`, `host_remove_file_abs` | `path` |
 | `host_user_dirs` | gives `{ home, downloads, pictures }` |
 
@@ -130,6 +131,8 @@ Copying text needs nothing: `CopyButton` or `navigator.clipboard.writeText(text)
 | `host_clipboard_read_text` | gives a string |
 | `host_clipboard_read_image` | gives an `ArrayBuffer` with a PNG, empty when there is no picture |
 | `host_clipboard_write_files` | `paths`: copy files, as in a file manager |
+
+Dragging files out into other programs: `dragOut` in host-api.md.
 
 Copy a picture on every system:
 
@@ -272,6 +275,23 @@ export async function peek(x: number, y: number, width: number, height: number):
 ```
 
 Only look when the person asked for it, and show that you do.
+
+## Tilting and shaking
+
+No permission. From Hyxra 1.4.8 on (`minHost`) `watchMotion` says how a phone or tablet is held, in m/s²: `x` grows when its left edge goes down, `y` is about 9.8 while it stands upright. So a ball on the screen falls towards `-x` and `y`:
+
+```ts
+import { watchMotion } from "@hyxra/host";
+
+export function followTilt(roll: (right: number, down: number) => void): () => void {
+  return watchMotion((x, y) => roll(-x, y));
+}
+```
+
+- Values come only while the device is moved. Keep the last one, and do not wait for the next.
+- The directions belong to the device, not to the picture: when the screen is turned, turn them by `screen.orientation.angle`.
+- Not every device has the sensor, and a computer hardly ever does. The thing has to work without it, and nothing in your texts may promise it.
+- Listen only while `active`, and call the returned function when you stop.
 
 ## Native backend
 

@@ -5,12 +5,14 @@
 - [Buttons, fields, switches](#buttons-fields-switches)
 - [Menus and selects](#menus-and-selects)
 - [Dialogs](#dialogs)
+- [Going back](#going-back)
 - [Lists](#lists)
 - [Messages](#messages)
 - [Commands and search](#commands-and-search)
 - [Keyboard](#keyboard)
 - [Opening and saving files](#opening-and-saving-files)
 - [Saving data](#saving-data)
+- [Continue where you left off](#continue-where-you-left-off)
 - [Secrets](#secrets)
 - [Theme in code](#theme-in-code)
 - [Icons](#icons)
@@ -98,6 +100,15 @@ Class names from `ui`: `ui.primary`, `ui.ghost`, `ui.subtle`, `ui.danger`, `ui.i
 
 `DateField` works with `"2026-01-31"`, `TimeField` with `"18:30"`. A slider is `Slider` from `@/components/ui/slider` (`value`, `min`, `max`, `step`, `onValueChange`). `Kbd` draws a key, `Spinner` fits into a button (`share` for progress).
 
+Two that move under the finger, from Hyxra 1.4.4 on. `SectionTabs` is a bar for the pages of one tool, with an icon over each word: tap, or hold and slide. `TileGrid` is a choice of pictures (shapes, looks, frames) where the mark flows from tile to tile and can be dragged:
+
+```tsx
+<SectionTabs label={t("Pages")} value={page} items={[{ id: "shape", label: t("Shape"), icon: <ShapeIcon /> }, { id: "color", label: t("Colors"), icon: <DropIcon />, badge: 2 }]} onChange={setPage} />
+<TileGrid label={t("Shape")} value={shape} options={["square", "round", "leaf"] as const} columns={3} names={(id) => t(NAMES[id])} draw={(id) => <ShapePicture id={id} />} onChange={setShape} />
+```
+
+`ring` on a `TileGrid` draws a frame around the chosen tile instead of filling it, for pictures that need their own colors. Use `Segmented` for two to four plain words and `SectionTabs` for three to six pages.
+
 In `SettingsSection` use `SettingGroup` (`title`, `description`) with `SettingRow` (`label`, `hint`, control as child).
 
 ## Menus and selects
@@ -133,7 +144,7 @@ const [chosen, setChosen] = useState<Item | null>(null);
 
 ## Dialogs
 
-`Modal` (`open`, `onClose`, `title`, `description`, `footer`, `size="sm" | "md" | "lg"`) for a question or a short form. On phones it becomes a drawer from the bottom by itself and stays above the keyboard. `Sheet` (`side="end"`, `width`) for details beside the content. Put `data-autofocus` on the first field.
+`Modal` (`open`, `onClose`, `title`, `description`, `footer`, `size="sm" | "md" | "lg"`) for a question or a short form. On phones it becomes a drawer from the bottom by itself and stays above the keyboard. `Sheet` (`side="end"`, `width`) for details beside the content. Put `data-autofocus` on the first field. `tabs` (from 1.4.4 on) takes a `Segmented` or `SectionTabs` that stays under the title while the rest scrolls.
 
 ```tsx
 <Modal open={asking} onClose={() => setAsking(false)} title={t("Delete this list?")} description={t("Its 12 entries go with it.")}
@@ -143,6 +154,26 @@ const [chosen, setChosen] = useState<Item | null>(null);
 ```
 
 Never `alert`, `confirm` or `prompt`.
+
+## Going back
+
+On phones people go back with a swipe from the edge of the screen, or with the back button of Android. Dialogs, sheets and menus from `@hyxra/host` answer to both. When your plugin opens a page of its own over another one, from Hyxra 1.4.8 on (`minHost`) tell Hyxra how to leave it:
+
+```tsx
+import { useRef } from "react";
+import { leanBack, useBack } from "@hyxra/host";
+
+export function EntryPage({ active, onClose, children }: { active: boolean; onClose: () => void; children: React.ReactNode }) {
+  const page = useRef<HTMLDivElement>(null);
+  useBack(active, onClose, { layer: "screen", lift: () => leanBack(page.current, onClose) });
+  return <div ref={page} className="absolute inset-0 overflow-y-auto bg-app">{children}</div>;
+}
+```
+
+- The first value says whether there is something to leave right now. Tie it to `active` as well: a plugin that is not shown must not take the swipe.
+- `layer` is `"screen"` for a page, `"sheet"` for something that lies over it, `"menu"` for the smallest things. The one on top goes first.
+- `lift` moves the page along with the finger. `leanBack` does the usual movement; for your own return `{ move: (share) => …, end: (goes) => … }` with `share` from 0 to 1. Without `lift` it simply goes back when the finger lets go.
+- Keep a visible Back button too, and let Escape do the same on a keyboard.
 
 ## Lists
 
@@ -205,7 +236,40 @@ Files dropped on Hyxra go to the plugin that is shown, if it says what it takes:
 useEffect(() => (active ? registerFileOpener({ pluginId: PLUGIN_ID, label: t("Open in My Tool"), extensions: ["csv", "tsv"], open: (paths) => void load(paths[0]!) }) : undefined), [active]);
 ```
 
-It gives you paths, so it needs `fs:any` too.
+It gives you paths, so it needs `fs:any` too. From Hyxra 1.4.1 on you can also ask for more:
+
+- `folders: true` takes whole folders, and files of other kinds that lie among yours. Look at every path yourself then: `host_list_dir_abs` lists what is inside.
+- `open(paths, at)` says where they were let go, in pixels of the window. `at` is missing in older versions.
+- `onOver(at)` follows the pointer while files are held over the window, and gives `null` when they leave. Use it to show where they will land.
+
+## Dragging files out
+
+`dragOut` (Hyxra 1.4.1, permission `clipboard`) hands real files to other programs: a chat, an email, the desktop. Call it while the button is still pressed, for example when the pointer leaves the window:
+
+```ts
+import { dragOut } from "@hyxra/host";
+
+export async function giveAway(paths: string[]): Promise<boolean> {
+  if (typeof dragOut !== "function") return false;
+  return (await dragOut({ paths })) === "dropped";
+}
+```
+
+The answer is `"dropped"` (another program took them), `"inside"` (they came back into Hyxra) or `"cancelled"`. The files have to lie on the disk, so write them into your plugin's folder first and get the full path with `host_plugin_data_path`. `picture: { data, x, y, scale }` shows your own PNG (a data address) under the pointer, `onOver`, `onLeave` and `onDrop` tell you what happens above your own window. Linux and phones cannot do this: when it fails or is missing, copy the files instead (`host_clipboard_write_files`) and say that Ctrl+V pastes them.
+
+## Copying a picture
+
+`copyPicture` (Hyxra 1.4.8, no permission) puts a PNG on the clipboard on every system. Hand it the promise, not the finished picture, and call it right in the click: phones refuse the clipboard once something was awaited.
+
+```ts
+import { copyPicture } from "@hyxra/host";
+
+export async function copyCanvas(canvas: HTMLCanvasElement): Promise<void> {
+  const png = new Promise<Blob>((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("canvas"))), "image/png"));
+  if (typeof copyPicture === "function") return copyPicture(png);
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+}
+```
 
 ## Saving data
 
@@ -229,6 +293,43 @@ export function saveItems(items: Item[]): void {
 ```
 
 `safeStorage.watch(listener)` tells you when another window of the plugin changed something. Always check what you load: it may come from an older version. Large things (pictures, databases, exports) go into the plugin's folder, see device.md.
+
+## Continue where you left off
+
+Home shows what the person worked on last, with a small preview, and one tap opens it again. Every plugin can be there. If yours has things one comes back to (a document, a list, a drawing, a project), always do this. It takes three calls:
+
+```ts
+import { resume } from "@hyxra/host";
+
+export function remember(doc: { id: string; name: string; text: string; locked: boolean }): void {
+  resume.keep({ id: doc.id, tool: "editor", title: doc.name, locked: doc.locked, preview: () => ({ kind: "text", text: doc.text }) });
+}
+
+export function forgetDoc(id: string): void {
+  resume.forget(id);
+}
+
+export function useReopen(open: (id: string) => boolean): void {
+  resume.useOpen("editor", open);
+}
+```
+
+- `keep` when something is opened or changed, as often as you like. Not when the plugin merely starts, otherwise it is on Home although nobody did anything.
+- `useOpen` in the component that shows it. Hyxra switches to your plugin and the tool, then calls it with the id. Return `false` when the thing no longer exists. While your data is still loading pass `null` instead of the function: Hyxra waits.
+- `forget` when it is deleted or emptied.
+- `renew` in `initBackground`, only when your plugin gives things a name by itself ("List 1", "Untitled"). It is asked for the words of every card of a tool and keeps their order, so a changed language reaches Home too. Return `null` for cards that stay as they are. It came with Hyxra 1.4.1, so call it as `resume.renew?.(…)`. With `true` at the end (from Hyxra 1.4.2 on) it is asked again in the same moment the language changes, so read what is saved each time and never keep an old copy:
+
+```ts
+export function initBackground(): void {
+  const words = (id: string) => {
+    const doc = findDoc(id);
+    return doc ? { title: doc.name || t("Untitled"), locked: doc.locked, preview: () => ({ kind: "text", text: doc.text }) } : null;
+  };
+  resume.renew?.("editor", words, true);
+}
+```
+
+`tool` is the id of the tool in your `ToolLayout`. A plugin with one page leaves it out and calls `useOpen("", …)`. A preview is `text`, `code`, `list`, `table` or `picture` (a small data URL). Set `locked: true` for everything protected: then no title and no preview are kept. Text with passwords or keys in it goes without a preview. Add `temporary: true` to something that is not saved and is gone after a restart. Do not keep results nobody comes back to. It needs Hyxra 1.4.0 (`minHost`).
 
 ## Secrets
 
@@ -268,6 +369,8 @@ export function watchColors(changed: () => void): () => void {
   return () => observer.disconnect();
 }
 ```
+
+A style the person wears (see [themes.md](themes.md)) can change the colours too: `subscribeTheme(changed)` from `@hyxra/host` tells you about that and returns the function that stops it.
 
 Some values contain `color-mix(…)`. A canvas understands them; if you need numbers, draw one pixel and read it.
 
