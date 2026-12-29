@@ -84,6 +84,7 @@ export const contrast = (one: string, two: string) => (Math.max(light(one), ligh
 People keep Hyxra open all day. A scene that keeps the computer busy is removed the same evening.
 
 - **At rest nothing runs.** One `step(seconds)` that returns whether anything still moves; when it says no, ask for no more frames. The next pointer or click wakes it. `lib/pulse.ts` in the starting project does exactly this.
+- **Nothing inside an `<svg>` moves for ever.** A moving `<path>` or `<g>` (steam, a breathing animal, walking legs) makes the browser paint the whole drawing again in every frame, and phones stutter. Give each moving part an `<svg>` of its own, laid over the others with the same `viewBox`, and move that one with `transform` or `opacity` only.
 - **Ambient life has an end.** Rain may fall while somebody is there and for about a minute after the last movement, then it thins out and stops. Do not ask `document.hasFocus()`: a window beside another one is still being looked at.
 - Move with time, not with frames: 60, 120 and 144 pictures a second must look the same. Cap one step at 0.05 s, so that nothing jumps after a pause.
 - A canvas takes `Math.min(2, devicePixelRatio)`, one call per colour (`Path2D`), and no `filter`, `shadowBlur` or gradient per frame. Paint what stands still once into a picture.
